@@ -153,23 +153,62 @@ export default function CodeGrader() {
         </div>
       </div>
 
-      {/* Results Section */}
+      {/* Combined Test Results + Debugger */}
       <div className="border rounded p-4 bg-gray-50">
-        <h2 className="text-xl font-semibold mb-2">Test Results</h2>
-        <pre className="whitespace-pre-wrap">{results ? JSON.stringify(results, null, 2) : "No results yet."}</pre>
+        <h2 className="text-xl font-semibold mb-4">Test Results</h2>
+
+        {results ? (
+          <div className="flex flex-wrap gap-4">
+            {/* Correct Test Cases */}
+            {results.correct.map((tc, idx) => (
+              <div
+                key={`correct-${idx}`}
+                className="bg-green-50 border border-green-400 rounded p-2 min-w-[250px]"
+              >
+                <div className="text-green-800 font-semibold">
+                  Correct Test Case {idx + 1}
+                </div>
+                <div className="text-sm">
+                  <strong>Input:</strong> {tc.input} | <strong>Expected:</strong> {tc.expected} | <strong>Actual:</strong> {tc.actual}
+                </div>
+              </div>
+            ))}
+
+            {/* Incorrect Test Cases */}
+            {results.incorrect.map((tc, idx) => (
+  <div key={idx} className="flex flex-col border border-red-400 bg-red-50 rounded p-3 min-w-[220px]">
+    <div><strong>Input:</strong> {tc.input} | <strong>Expected:</strong> {tc.expected} | <strong>Actual:</strong> {tc.actual}</div>
+    {tc.error && <div className="text-red-700"><strong>Error:</strong> {tc.error}</div>}
+    {debuggerExplanations[idx] && <div className="mt-1 text-sm text-red-600">💡 {debuggerExplanations[idx]}</div>}
+  </div>
+))}
+
+
+            {/* {results.incorrect.map((tc, idx) => (
+              <div
+                key={`incorrect-${idx}`}
+                className="bg-red-50 border border-red-400 rounded p-2 min-w-[250px]"
+              >
+                <div className="text-red-700 font-semibold">
+                  Incorrect Test Case {idx + 1}
+                </div>
+                <div className="text-sm">
+                  <strong>Input:</strong> {tc.input} | <strong>Expected:</strong> {tc.expected} | <strong>Actual:</strong> {tc.actual}
+                </div>
+                {debuggerExplanations && debuggerExplanations[idx] && (
+                  <div className="mt-2 text-red-600 text-sm font-mono">
+                    💡 {debuggerExplanations[idx]}
+                  </div>
+                )}
+              </div>
+            ))} */}
+          </div>
+        ) : (
+          <em>No test results yet.</em>
+        )}
       </div>
 
-      {/* Debugger Section */}
-      <div className="border rounded p-4 bg-gray-50">
-  <h2 className="text-xl font-semibold mb-2">Debugger Explanations</h2>
-  <div className="whitespace-pre-wrap font-mono text-sm">
-    {debuggerExplanations 
-      ? (typeof debuggerExplanations === 'string' 
-          ? debuggerExplanations 
-          : JSON.stringify(debuggerExplanations, null, 2))
-      : "No explanations yet."}
-  </div>
-</div>
+
     </div>
   );
 }

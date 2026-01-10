@@ -22,8 +22,8 @@ class QuestionOutput(BaseModel):
   
 def init_and_run_model(system_prompt, user_prompt, structured = False):
     response = None
-    #model = "gemini-3-flash-preview"
-    model = "gemini-2.5-flash"
+    model = "gemini-2.5-flash-lite"
+    #model = "gemini-2.5-flash"
     if structured:
         response = client.models.generate_content(
             model=model,
@@ -43,11 +43,6 @@ def init_and_run_model(system_prompt, user_prompt, structured = False):
             }
         )
     return response
-#- There should be a master function that can be invoked in main that returns a list of outcomes where each unit test is an element
-
-    #return model.generate_content(user_prompt).text
-
-#prompt generator
 
 def generate_question(category) -> QuestionOutput:
     print(category)
@@ -77,64 +72,72 @@ Return output in EXACTLY this JSON format:
     output = init_and_run_model(system_prompt=system_prompt, user_prompt=user_prompt, structured=True).parsed
     return output
 
-import tempfile
-import subprocess
-import json
-import textwrap
-
 def run_student_code(student_code: str, test_case_script: str):
-    wrapper_code = f"""
-import json
+    results = {"correct": [], "incorrect": []}
 
-{student_code}
+    try:
+        compiled_code = compile(student_code, "<string>", "exec")
+    except Exception as e:
+        for idx, line in enumerate(test_case_script.splitlines()):
+            if line.strip().startswith("assert"):
+                results["incorrect"].append({
+                    "input": f"Test {idx+1}",
+                    "expected": "unknown",
+                    "actual": "",
+                    "error": str(e)
+                })
+        return results
 
-results = {{"correct": [], "incorrect": []}}
+    local_vars = {}
+    try:
+        exec(compiled_code, {}, local_vars)
+    except Exception as e:
+        for idx, line in enumerate(test_case_script.splitlines()):
+            if line.strip().startswith("assert"):
+                results["incorrect"].append({
+                    "input": f"Test {idx+1}",
+                    "expected": "unknown",
+                    "actual": "",
+                    "error": str(e)
+                })
+        return results
 
-def check_case(input_val, expected, actual):
-    entry = {{"input": input_val, "expected": expected, "actual": actual}}
-    if expected == actual:
-        results["correct"].append(entry)
-    else:
-        results["incorrect"].append(entry)
-
-for line in {json.dumps(test_case_script.splitlines())}:
-    line = line.strip()
-    if not line or not line.startswith("assert"):
-        continue
     import re
-    m = re.match(r'''assert (.+) == (.+),\\s*["']Failed for (.+)["']''', line)
-    if m:
+    for line in test_case_script.splitlines():
+        line = line.strip()
+        if not line.startswith("assert"):
+            continue
+
+        m = re.match(r'''assert (.+) == (.+),\s*["']Failed for (.+)["']''', line)
+        if not m:
+            continue
+
         expr, expected, inp = m.groups()
         try:
-            actual = eval(expr)
-            check_case(inp, eval(expected), actual)
+            input_val = eval(inp, {}, local_vars)
+        except:
+            input_val = inp
+        try:
+            expected_val = eval(expected, {}, local_vars)
+        except:
+            expected_val = expected
+
+        try:
+            actual_val = eval(expr, {}, local_vars)
+            entry = {"input": input_val, "expected": expected_val, "actual": actual_val, "error": ""}
+            if actual_val == expected_val:
+                results["correct"].append(entry)
+            else:
+                results["incorrect"].append(entry)
         except Exception as e:
-            check_case(inp, eval(expected), str(e))
+            results["incorrect"].append({
+                "input": input_val,
+                "expected": expected_val,
+                "actual": "",
+                "error": str(e)
+            })
 
-print(json.dumps(results))
-"""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-        f.write(wrapper_code)
-        temp_file = f.name
-    try:
-        result = subprocess.run(
-            ["python3", temp_file],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        if result.stderr:
-            filtered_stderr = "\n".join(
-                line for line in result.stderr.splitlines()
-                if "Debugger warning" not in line
-            )
-            if filtered_stderr:
-                print("STDERR:", filtered_stderr)
-
-        return json.loads(result.stdout)
-    finally:
-        import os
-        os.remove(temp_file)
+    return results
 
 def init_debugger(student_code, results):
     system_prompt = """You are a Python debugging assistant for beginners.
@@ -161,6 +164,16 @@ Do NOT provide corrected code.
 Do NOT describe the full solution.
  """
 
-    output = init_and_run_model(system_prompt=system_prompt, user_prompt=user_prompt).text
-    print("167",output)
-    return output
+    output_text = init_and_run_model(system_prompt=system_prompt, user_prompt=user_prompt).text
+    print("Debugger Output Text:", output_text)
+    
+    try:
+        # Try to parse the AI output as JSON list
+        explanations = json.loads(output_text)
+        if isinstance(explanations, list):
+            return explanations
+        else:
+            return [str(explanations)]
+    except:
+        # fallback to single string explanation for all failed tests
+        return [output_text] * len(results.get("incorrect", []))
